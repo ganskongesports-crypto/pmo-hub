@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>PMO Hub</title>
+  <meta name="theme-color" content="#0f172a" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="PMO Hub" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" type="image/png" href="icons/icon-192.png" />
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+  <style>
+    html, body { margin: 0; height: 100%; background: #0f172a; color: #e2e8f0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+    #app { position: fixed; inset: 0; z-index: 1; border: 0; width: 100%; height: 100%; box-sizing: border-box; background: #fff;
+           padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); }
+    .panel { position: fixed; inset: 0; z-index: 2; background: #0f172a; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 24px; text-align: center; overflow-y: auto; }
+    .panel.show { display: flex; }
+    .panel img { width: 96px; height: 96px; border-radius: 22px; }
+    .panel h1 { margin: 0; font-size: 22px; }
+    .panel p { margin: 0; max-width: 360px; line-height: 1.5; color: #cbd5e1; }
+    .btn { background: #4f46e5; color: #fff; border: 0; border-radius: 12px; padding: 14px 22px; font-size: 16px; font-weight: 700; text-decoration: none; cursor: pointer; }
+    .link { background: none; border: 0; color: #a5b4fc; font-size: 14px; text-decoration: underline; cursor: pointer; padding: 8px; }
+    ol { text-align: left; max-width: 340px; line-height: 1.7; margin: 0; padding-left: 22px; color: #e2e8f0; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body>
+  <!-- Install screen: shown only in a normal browser tab -->
+  <div id="install" class="panel">
+    <img src="icons/icon-192.png" alt="" />
+    <h1>Install PMO Hub</h1>
+    <p id="installLead">Add PMO Hub to your phone as an app. It opens full screen with its own icon.</p>
+    <button id="installBtn" class="btn" type="button" hidden>Install app</button>
+    <ol id="iosSteps" hidden>
+      <li>Tap the <strong>Share</strong> button in Safari (the square with an arrow).</li>
+      <li>Choose <strong>Add to Home Screen</strong>.</li>
+      <li>Tap <strong>Add</strong>, then open <strong>PMO Hub</strong> from your home screen.</li>
+    </ol>
+    <ol id="otherSteps" hidden>
+      <li>Open the browser menu (three dots).</li>
+      <li>Choose <strong>Install app</strong> or <strong>Add to Home screen</strong>.</li>
+      <li>Open <strong>PMO Hub</strong> from your home screen or app list.</li>
+    </ol>
+    <p id="inAppNote" hidden>You are inside another app's browser. Open this page in <strong>Safari</strong> (iPhone) or <strong>Chrome</strong> (Android) to install.</p>
+    <p id="doneNote" hidden>Installed. Open <strong>PMO Hub</strong> from your home screen.</p>
+    <button id="continueBtn" class="link" type="button">Continue in the browser instead</button>
+  </div>
+
+  <!-- Loading / error screen -->
+  <div id="msg" class="panel">
+    <div id="msgText"></div>
+    <button id="retry" class="btn" type="button">Try again</button>
+    <a id="openBrowser" class="link" href="#" target="_blank" rel="noopener">Open in browser</a>
+  </div>
+
+  <div id="spin" class="panel"><strong>Loading PMO Hub&hellip;</strong></div>
+  <iframe id="app" title="PMO Operations Hub" allow="clipboard-write; fullscreen" hidden></iframe>
+
+  <script src="config.js"></script>
+  <script>
+    (function () {
+      var url = window.PMO_APP_URL || "";
+      var ua = navigator.userAgent || "";
+      var $ = function (id) { return document.getElementById(id); };
+
+      var standalone = (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) || window.navigator.standalone === true;
+      var isIOS = /iphone|ipad|ipod/i.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+      var inAppBrowser = /FBAN|FBAV|Instagram|Line\/|Messenger|MicroMessenger|; wv\)/i.test(ua);
+      var skip = false;
+      try { skip = sessionStorage.getItem("pmo-skip-install") === "1" || /[?&]browser=1/.test(location.search); } catch (e) {}
+
+      var deferred = null;
+      var timer = null;
+
+      function panel(name) {
+        ["install", "msg", "spin"].forEach(function (id) { $(id).classList.toggle("show", id === name); });
+        $("app").hidden = name !== null && name !== "app";
+      }
+
+      function showInstall() {
+        panel("install");
+        $("iosSteps").hidden = !(isIOS && !inAppBrowser);
+        $("inAppNote").hidden = !inAppBrowser;
+        $("otherSteps").hidden = isIOS || inAppBrowser || !!deferred;
+        $("installBtn").hidden = !deferred;
+      }
+
+      function showError(text) {
+        panel("msg");
+        $("msgText").textContent = text;
+      }
+
+      function loadApp() {
+        panel("spin");
+        if (!/^https:\/\/script\.google\.com\/macros\/s\/[^/]+\/exec/.test(url) || /REPLACE_WITH/.test(url)) {
+          showError("The app address is not set yet. Open config.js and paste your Apps Script web app URL.");
+          return;
+        }
+        if (!navigator.onLine) {
+          showError("You are offline. PMO Hub needs an internet connection. Connect and try again.");
+          return;
+        }
+        $("openBrowser").href = url;
+        $("app").hidden = false;
+        $("app").src = url;
+        clearTimeout(timer);
+        timer = setTimeout(function () { showError("PMO Hub is taking too long to open. Check your connection and try again."); }, 25000);
+      }
+
+      function start() {
+        if (standalone || skip) loadApp(); else showInstall();
+      }
+
+      $("app").addEventListener("load", function () {
+        clearTimeout(timer);
+        $("spin").classList.remove("show");
+      });
+      $("retry").addEventListener("click", loadApp);
+      window.addEventListener("online", function () { if (standalone || skip) loadApp(); });
+      $("continueBtn").addEventListener("click", function () {
+        try { sessionStorage.setItem("pmo-skip-install", "1"); } catch (e) {}
+        skip = true;
+        loadApp();
+      });
+
+      // Android / desktop Chrome and Edge: the browser offers a real install through this event.
+      window.addEventListener("beforeinstallprompt", function (e) {
+        e.preventDefault();
+        deferred = e;
+        if (!standalone && !skip) showInstall();
+      });
+      $("installBtn").addEventListener("click", function () {
+        if (!deferred) return;
+        deferred.prompt();
+        deferred.userChoice.then(function () { deferred = null; $("installBtn").hidden = true; });
+      });
+      window.addEventListener("appinstalled", function () {
+        deferred = null;
+        $("installBtn").hidden = true;
+        $("iosSteps").hidden = true;
+        $("otherSteps").hidden = true;
+        $("doneNote").hidden = false;
+        $("installLead").hidden = true;
+      });
+
+      start();
+
+      if ("serviceWorker" in navigator) {
+        window.addEventListener("load", function () {
+          navigator.serviceWorker.register("sw.js").catch(function () {});
+        });
+      }
+    })();
+  </script>
+</body>
+</html>
