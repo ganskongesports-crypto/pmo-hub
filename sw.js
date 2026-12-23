@@ -1,14 +1,14 @@
 // Keeps only the small app shell for fast start-up and an offline message.
 // The PMO system itself is never cached: it always loads live from Google.
-const CACHE = "pmo-hub-shell-v2";
+const CACHE = "pmo-hub-shell-v3";
 const SHELL = [
   "./",
   "./index.html",
   "./config.js",
   "./manifest.webmanifest",
-  "./icons/icon-192.png",
-  "./icons/icon-512.png",
-  "./icons/apple-touch-icon.png"
+  "./icon-192.png",
+  "./icon-512.png",
+  "./apple-touch-icon.png"
 ];
 
 self.addEventListener("install", (event) => {
